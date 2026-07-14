@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model FoodItem {
+  id          String         @id @default(cuid())
+  name        String
+  shortDesc   String
+  imageUrl    String
+  price       Decimal
+  categoryId  String
+  category    Category       @relation(fields: [categoryId], references: [id])
+  nutrition   NutritionInfo?
+  qrCodeUrl   String?
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  menuStocks  MenuStock[]
+  orderItems  OrderItem[]
+}
+
+model NutritionInfo {
+  id         String   @id @default(cuid())
+  foodItemId String   @unique
+  calories   Float
+  protein    Float
+  carbs      Float
+  fat        Float
+  fiber      Float?
+  foodItem   FoodItem @relation(fields: [foodItemId], references: [id])
+}
+
+model Category {
+  id    String     @id @default(cuid())
+  name  String
+  items FoodItem[]
+}
+
+model DailyMenu {
+  id    String      @id @default(cuid())
+  date  DateTime
+  items MenuStock[]
+}
+
+model MenuStock {
+  id          String    @id @default(cuid())
+  dailyMenuId String
+  foodItemId  String
+  stockQty    Int
+  soldQty     Int       @default(0)
+  dailyMenu   DailyMenu @relation(fields: [dailyMenuId], references: [id])
+  foodItem    FoodItem  @relation(fields: [foodItemId], references: [id])
+
+  @@unique([dailyMenuId, foodItemId])
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String?
+  orders    Order[]
+  createdAt DateTime @default(now())
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  tokenNumber String
+  customerId  String
+  customer    Customer    @relation(fields: [customerId], references: [id])
+  items       OrderItem[]
+  remark      String?
+  totalAmount Decimal
+  status      String      @default("PENDING")
+  createdAt   DateTime    @default(now())
+  deliveredAt DateTime?
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderId      String
+  foodItemId   String
+  quantity     Int
+  priceAtOrder Decimal
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  foodItem     FoodItem @relation(fields: [foodItemId], references: [id])
+}
+
+
+
+model Admin {
+  id           String @id @default(cuid())
+  email        String @unique
+  passwordHash String
+}
