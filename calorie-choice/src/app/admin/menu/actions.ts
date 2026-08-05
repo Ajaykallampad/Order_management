@@ -1,50 +1,59 @@
 "use server";
 
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/db";
 import { revalidatePath } from "next/cache";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 
-export async function publishDailyMenu(items: { foodItemId: string, stockQty: number }[]) {
+export async function publishDailyMenu(items: { branchProductId: string, stockQty: number }[]) {
+  const session = await getServerSession(authOptions);
+  if (!session || !session.user || !session.user.branchId) {
+    throw new Error("Unauthorized");
+  }
+
   // get today's date (start of day)
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // find or create DailyMenu
-  let dailyMenu = await prisma.dailyMenu.findFirst({
-    where: { date: today }
-  });
+  const branchId = session.user.branchId;
 
-  if (!dailyMenu) {
-    dailyMenu = await prisma.dailyMenu.create({
-      data: { date: today }
+  await prisma.$transaction(async (tx) => {
+    // 1. Mark all existing daily menus for today as inactive
+    await tx.dailyMenu.updateMany({
+      where: { date: today, branchId },
+      data: { isActive: false }
     });
-  }
 
-  // UPSERT the stocks for the menu
-  for (const item of items) {
-    const existing = await prisma.menuStock.findUnique({
-      where: {
-        dailyMenuId_foodItemId: {
-          dailyMenuId: dailyMenu.id,
-          foodItemId: item.foodItemId,
-        }
+    // 2. Upsert DailyMenu entries and update stock
+    for (const item of items) {
+      // Find existing
+      const existing = await tx.dailyMenu.findFirst({
+        where: { date: today, branchId, branchProductId: item.branchProductId }
+      });
+
+      if (existing) {
+        await tx.dailyMenu.update({
+          where: { id: existing.id },
+          data: { isActive: true }
+        });
+      } else {
+        await tx.dailyMenu.create({
+          data: {
+            date: today,
+            branchId,
+            branchProductId: item.branchProductId,
+            isActive: true
+          }
+        });
       }
-    });
 
-    if (existing) {
-      await prisma.menuStock.update({
-        where: { id: existing.id },
+      // Update BranchProduct stock
+      await tx.branchProduct.update({
+        where: { id: item.branchProductId },
         data: { stockQty: item.stockQty }
       });
-    } else {
-      await prisma.menuStock.create({
-        data: {
-          dailyMenuId: dailyMenu.id,
-          foodItemId: item.foodItemId,
-          stockQty: item.stockQty
-        }
-      });
     }
-  }
+  });
 
   revalidatePath("/admin/menu");
   revalidatePath("/menu");

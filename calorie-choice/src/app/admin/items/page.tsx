@@ -1,12 +1,23 @@
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import prisma from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { withBranchScope } from "@/lib/db-helpers";
+import Image from "next/image";
 
 export default async function AdminItemsPage() {
-  const items = await prisma.foodItem.findMany({
-    include: { category: true },
-    orderBy: { createdAt: 'desc' }
+  const session = await getServerSession(authOptions);
+  if (!session || !session.user || !session.user.branchId) {
+    redirect("/login");
+  }
+
+  const items = await withBranchScope(session, async (prisma) => {
+    return prisma.branchProduct.findMany({
+      where: { branchId: session.user.branchId },
+      include: { product: true },
+      orderBy: { createdAt: 'desc' }
+    });
   });
 
   return (
@@ -40,23 +51,23 @@ export default async function AdminItemsPage() {
               items.map((item) => (
                 <tr key={item.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 flex items-center gap-3">
-                    {item.imageUrl && (
-                      <img src={item.imageUrl} alt={item.name} className="w-10 h-10 rounded-md object-cover" />
+                    {item.product.imageUrl && (
+                      <Image src={item.product.imageUrl} alt={item.product.name} width={40} height={40} className="rounded-md object-cover" />
                     )}
                     <div>
-                      <div className="font-medium text-gray-900">{item.name}</div>
-                      <div className="text-xs text-gray-500 truncate max-w-[200px]">{item.shortDesc}</div>
+                      <div className="font-medium text-gray-900">{item.product.name}</div>
+                      <div className="text-xs text-gray-500 truncate max-w-[200px]">{item.product.description}</div>
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    {item.category?.name || "Uncategorized"}
+                    {item.product.category || "Uncategorized"}
                   </td>
                   <td className="px-6 py-4 font-medium">
                     ₹{item.price.toString()}
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${item.isActive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                      {item.isActive ? 'Active' : 'Inactive'}
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${item.product.status === 'ACTIVE' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
+                      {item.product.status === 'ACTIVE' ? 'Active' : 'Inactive'}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right text-sm font-medium">

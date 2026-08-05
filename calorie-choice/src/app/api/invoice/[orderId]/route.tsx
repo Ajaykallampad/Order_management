@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToStream } from "@react-pdf/renderer";
 import React from "react";
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/db";
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 
 const styles = StyleSheet.create({
@@ -15,7 +15,7 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingTop: 10, borderTop: '1 solid #000' }
 });
 
-type OrderData = { tokenNumber: string; createdAt: Date; customer: { name?: string | null; phone: string }; totalAmount: { toString: () => string }; items: { id: string; quantity: number; foodItem: { name: string }; priceAtOrder: { toString: () => string } }[] };
+type OrderData = { queuePosition: number | null; createdAt: Date; customerName: string | null; customerPhone: string | null; totalAmount: { toString: () => string }; items: { id: string; quantity: number; branchProduct: { product: { name: string } }; priceAtOrder: { toString: () => string } }[] };
 const InvoicePDF = ({ order }: { order: OrderData }) => (
   <Document>
     <Page size="A5" style={styles.page}>
@@ -25,9 +25,9 @@ const InvoicePDF = ({ order }: { order: OrderData }) => (
       </View>
       
       <View style={styles.section}>
-        <Text>Order Token: {order.tokenNumber}</Text>
+        <Text>Queue Pos: {order.queuePosition || 'N/A'}</Text>
         <Text>Date: {new Date(order.createdAt).toLocaleString()}</Text>
-        <Text>Customer: {order.customer.name || order.customer.phone}</Text>
+        <Text>Customer: {order.customerName || order.customerPhone || 'Walk-in'}</Text>
       </View>
 
       <View style={styles.section}>
@@ -37,7 +37,7 @@ const InvoicePDF = ({ order }: { order: OrderData }) => (
         </View>
         {order.items.map((item) => (
           <View style={styles.row} key={item.id}>
-            <Text>{item.quantity}x {item.foodItem.name}</Text>
+            <Text>{item.quantity}x {item.branchProduct.product.name}</Text>
             <Text>Rs. {item.priceAtOrder.toString()}</Text>
           </View>
         ))}
@@ -58,8 +58,7 @@ export async function GET(req: NextRequest, { params }: { params: { orderId: str
   const order = await prisma.order.findUnique({
     where: { id: params.orderId },
     include: {
-      customer: true,
-      items: { include: { foodItem: true } }
+      items: { include: { branchProduct: { include: { product: true } } } }
     }
   });
 
@@ -72,7 +71,7 @@ export async function GET(req: NextRequest, { params }: { params: { orderId: str
   return new NextResponse(stream as unknown as ReadableStream, {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="invoice-${order.tokenNumber}.pdf"`,
+      "Content-Disposition": `attachment; filename="invoice-${order.queuePosition || order.id}.pdf"`,
     },
   });
 }

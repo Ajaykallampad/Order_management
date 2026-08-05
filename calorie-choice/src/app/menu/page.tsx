@@ -1,33 +1,43 @@
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/db";
 import MenuClient from "./menu-client";
+import { unstable_cache } from "next/cache";
 
-export default async function PublicMenuPage() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const dailyMenu = await prisma.dailyMenu.findFirst({
-    where: { date: today },
-    include: {
-      items: {
-        include: {
-          foodItem: {
-            include: { nutrition: true }
+const getDailyMenus = unstable_cache(
+  async () => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return await prisma.dailyMenu.findMany({
+      where: { date: today, isActive: true },
+      include: {
+        branchProduct: {
+          include: {
+            product: true
           }
         }
       }
-    }
-  });
+    });
+  },
+  ["public-daily-menus"],
+  { revalidate: 60, tags: ["daily-menus"] } // revalidate every 60 seconds
+);
 
-  const availableItems = dailyMenu?.items.map(mi => ({
-    id: mi.foodItem.id,
-    name: mi.foodItem.name,
-    shortDesc: mi.foodItem.shortDesc,
-    price: Number(mi.foodItem.price),
-    imageUrl: mi.foodItem.imageUrl,
-    stockQty: mi.stockQty,
-    calories: mi.foodItem.nutrition?.calories || 0,
-    protein: mi.foodItem.nutrition?.protein || 0
-  })) || [];
+export default async function PublicMenuPage() {
+  const dailyMenus = await getDailyMenus();
+
+  const availableItems = dailyMenus.map(dm => {
+    const p = dm.branchProduct.product;
+    const nutrition: any = p.nutrition || {};
+    return {
+      id: dm.branchProductId, // Use branchProduct ID for the cart
+      name: p.name,
+      shortDesc: p.description || "",
+      price: Number(dm.branchProduct.price),
+      imageUrl: p.imageUrl || "/placeholder.jpg",
+      stockQty: dm.branchProduct.stockQty ?? 999,
+      calories: nutrition.calories || 0,
+      protein: nutrition.protein || 0
+    };
+  });
 
   return (
     <div className="min-h-screen bg-gray-50 pb-32">

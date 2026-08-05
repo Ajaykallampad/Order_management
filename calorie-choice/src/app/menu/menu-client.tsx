@@ -47,7 +47,7 @@ export default function MenuClient({ initialItems }: { initialItems: MenuItem[] 
     setLoading(false);
     if (res.success) {
       clearCart();
-      router.push(`/order/${res.orderId}?token=${res.tokenNumber}`);
+      router.push(`/order/${res.orderId}?token=${res.queuePosition}`);
     } else {
       alert("Order failed: " + res.error);
     }

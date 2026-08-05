@@ -1,4 +1,4 @@
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/db";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -10,7 +10,7 @@ export default async function OrderSuccessPage({ params }: { params: { orderId: 
     include: {
       customer: true,
       items: {
-        include: { foodItem: true }
+        include: { branchProduct: { include: { product: true } } }
       }
     }
   });
@@ -32,15 +32,15 @@ export default async function OrderSuccessPage({ params }: { params: { orderId: 
         </div>
 
         <div className="bg-gray-50 rounded-xl p-6 border border-dashed border-gray-300">
-          <p className="text-sm font-medium text-gray-500 mb-1">YOUR TOKEN NUMBER</p>
-          <div className="text-5xl font-bold font-heading text-primary">{order.tokenNumber}</div>
+          <p className="text-sm font-medium text-gray-500 mb-1">QUEUE NUMBER</p>
+          <div className="text-5xl font-bold font-heading text-primary">{order.queuePosition || "Wait"}</div>
         </div>
 
         <div className="text-left space-y-3 bg-gray-50 p-4 rounded-xl text-sm">
           <h3 className="font-bold text-gray-700 border-b pb-2">Order Details</h3>
           {order.items.map(item => (
             <div key={item.id} className="flex justify-between">
-              <span>{item.quantity}x {item.foodItem.name}</span>
+              <span>{item.quantity}x {item.branchProduct.product.name}</span>
               <span>₹{item.priceAtOrder.toString()}</span>
             </div>
           ))}

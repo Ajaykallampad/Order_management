@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import prisma from "@/lib/db";
 
 export async function GET() {
   const orders = await prisma.order.findMany({
@@ -9,7 +9,7 @@ export async function GET() {
     include: {
       customer: true,
       items: {
-        include: { foodItem: true }
+        include: { branchProduct: { include: { product: true } } }
       }
     },
     orderBy: { createdAt: "asc" }

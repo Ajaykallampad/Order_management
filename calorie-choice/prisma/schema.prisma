@@ -3,97 +3,218 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
-model FoodItem {
-  id          String         @id @default(cuid())
-  name        String
-  shortDesc   String
-  imageUrl    String
-  price       Decimal
-  categoryId  String
-  category    Category       @relation(fields: [categoryId], references: [id])
-  nutrition   NutritionInfo?
-  qrCodeUrl   String?
-  isActive    Boolean        @default(true)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  menuStocks  MenuStock[]
-  orderItems  OrderItem[]
+enum AdminRole {
+  SUPER_ADMIN
+  BRANCH_ADMIN
+  BRANCH_STAFF
 }
 
-model NutritionInfo {
-  id         String   @id @default(cuid())
-  foodItemId String   @unique
-  calories   Float
-  protein    Float
-  carbs      Float
-  fat        Float
-  fiber      Float?
-  foodItem   FoodItem @relation(fields: [foodItemId], references: [id])
+enum AdminStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderType {
+  QR
+  DELIVERY
+  PICKUP
+  DINE_IN
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  code      String   @unique
+  address   String
+  city      String
+  state     String
+  pincode   String
+  phone     String
+  gstin     String?
+  fssaiNo   String?
+  timezone  String   @default("Asia/Kolkata")
+  status    Status   @default(ACTIVE)
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  admins         Admin[]
+  branchProducts BranchProduct[]
+  orders         Order[]
+  dailyMenus     DailyMenu[]
+  remarks        String?
+}
+
+model Admin {
+  id              String      @id @default(uuid())
+  role            AdminRole
+  branchId        String?
+  branch          Branch?     @relation(fields: [branchId], references: [id])
+  name            String
+  phone           String      @unique
+  email           String      @unique
+  address         String?
+  age             Int?
+  dob             DateTime?
+  jobRole         String?
+  empId           String?     @unique
+  passwordHash    String?
+  status          AdminStatus @default(INVITED)
+  inviteToken     String?
+  inviteExpiresAt DateTime?
+  lastLoginAt     DateTime?
+  failedLoginAttempts Int     @default(0)
+  lockedUntil     DateTime?
+  createdBy       String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  remarks         String?
 }
 
 model Category {
-  id    String     @id @default(cuid())
-  name  String
-  items FoodItem[]
+  id           String   @id @default(uuid())
+  name         String   @unique
+  displayOrder Int      @default(0)
+  imageUrl     String?
+  type         String   @default("all") // 'veg', 'non-veg', 'all'
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Product {
+  id              String   @id @default(uuid())
+  code            String   @unique // CC-0001
+  name            String
+  description     String?
+  category        String
+  imageUrl        String?
+  isVeg           Boolean
+  containsEgg     Boolean  @default(false)
+  dietTags        String[]
+  nutrition       Json?
+  allergens       String[]
+  servingWeight   String?
+  ingredients     String?
+  prepTimeMinutes Int?
+  spiceLevel      Int      @default(0)
+  shelfLife       String?
+  gstRate         Decimal  @default(0)
+  sku             String   @unique
+  basePrice       Decimal
+  status          Status   @default(ACTIVE)
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  branchProducts BranchProduct[]
+}
+
+model BranchProduct {
+  id           String   @id @default(uuid())
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id])
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id])
+  price        Decimal
+  isAvailable  Boolean  @default(true)
+  stockQty     Int?
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  dailyMenus DailyMenu[]
+  orderItems OrderItem[]
+
+  @@unique([branchId, productId])
+  @@index([branchId, isAvailable])
 }
 
 model DailyMenu {
-  id    String      @id @default(cuid())
-  date  DateTime
-  items MenuStock[]
-}
+  id              String        @id @default(uuid())
+  branchId        String
+  branch          Branch        @relation(fields: [branchId], references: [id])
+  date            DateTime
+  branchProductId String
+  branchProduct   BranchProduct @relation(fields: [branchProductId], references: [id])
+  isActive        Boolean       @default(true)
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-model MenuStock {
-  id          String    @id @default(cuid())
-  dailyMenuId String
-  foodItemId  String
-  stockQty    Int
-  soldQty     Int       @default(0)
-  dailyMenu   DailyMenu @relation(fields: [dailyMenuId], references: [id])
-  foodItem    FoodItem  @relation(fields: [foodItemId], references: [id])
-
-  @@unique([dailyMenuId, foodItemId])
+  @@unique([branchId, date, branchProductId])
+  @@index([branchId, date])
 }
 
 model Customer {
-  id        String   @id @default(cuid())
+  id        String   @id @default(uuid())
   phone     String   @unique
   name      String?
-  orders    Order[]
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
 }
 
 model Order {
-  id          String      @id @default(cuid())
-  tokenNumber String
-  customerId  String
-  customer    Customer    @relation(fields: [customerId], references: [id])
-  items       OrderItem[]
-  remark      String?
-  totalAmount Decimal
-  status      String      @default("PENDING")
-  createdAt   DateTime    @default(now())
-  deliveredAt DateTime?
+  id             String      @id @default(uuid())
+  branchId       String
+  branch         Branch      @relation(fields: [branchId], references: [id])
+  customerId     String?
+  customer       Customer?   @relation(fields: [customerId], references: [id])
+  customerName   String?
+  customerPhone  String?
+  orderType      OrderType   @default(DINE_IN)
+  status         OrderStatus @default(PENDING)
+  queuePosition  Int?
+  totalAmount    Decimal
+  remark         String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deliveredAt    DateTime?
+
+  items OrderItem[]
+
+  @@index([branchId, status])
+  @@index([branchId, createdAt])
 }
 
 model OrderItem {
-  id           String   @id @default(cuid())
-  orderId      String
-  foodItemId   String
-  quantity     Int
-  priceAtOrder Decimal
-  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  foodItem     FoodItem @relation(fields: [foodItemId], references: [id])
+  id              String        @id @default(uuid())
+  orderId         String
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  branchProductId String
+  branchProduct   BranchProduct @relation(fields: [branchProductId], references: [id])
+  quantity        Int
+  priceAtOrder    Decimal
 }
 
-
-
-model Admin {
-  id           String @id @default(cuid())
-  email        String @unique
-  passwordHash String
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actorRole  String
+  branchId   String?
+  action     String
+  entity     String?
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
 }

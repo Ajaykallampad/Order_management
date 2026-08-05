@@ -6,12 +6,12 @@ import { Input } from "@/components/ui/input";
 import { publishDailyMenu } from "./actions";
 
 type FoodItem = { id: string; name: string };
-type MenuStock = { foodItemId: string; stockQty: number };
+type MenuStock = { branchProductId: string; stockQty: number };
 
 export default function MenuEditor({ allItems, existingMenu }: { allItems: FoodItem[], existingMenu: MenuStock[] }) {
   const [stocks, setStocks] = useState<Record<string, number>>(() => {
     const initial: Record<string, number> = {};
-    existingMenu.forEach(m => { initial[m.foodItemId] = m.stockQty; });
+    existingMenu.forEach(m => { initial[m.branchProductId] = m.stockQty; });
     return initial;
   });
   const [loading, setLoading] = useState(false);
@@ -26,7 +26,7 @@ export default function MenuEditor({ allItems, existingMenu }: { allItems: FoodI
     setLoading(true);
     const payload = Object.entries(stocks)
       .filter(([, qty]) => qty > 0)
-      .map(([id, qty]) => ({ foodItemId: id, stockQty: qty }));
+      .map(([id, qty]) => ({ branchProductId: id, stockQty: qty }));
 
     await publishDailyMenu(payload);
     setLoading(false);

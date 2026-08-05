@@ -1,29 +1,48 @@
-import prisma from "@/lib/prisma";
-import MenuEditor from "./menu-editor";
+import { getServerSession } from "next-auth"
+import { authOptions } from "@/lib/auth"
+import prisma from "@/lib/db"
+import { Card, CardContent } from "@/components/ui/card"
+import { Calendar } from "lucide-react"
 
 export default async function AdminMenuPage() {
-  const items = await prisma.foodItem.findMany({
-    where: { isActive: true },
-    orderBy: { name: 'asc' }
-  });
+  const session = await getServerSession(authOptions)
+  const branchId = session?.user?.branchId
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  if (!branchId) {
+    return <div>Error: No branch assigned to this admin.</div>
+  }
 
-  const dailyMenu = await prisma.dailyMenu.findFirst({
-    where: { date: today },
-    include: { items: true }
-  });
+  // Find products that have been linked to this branch
+  const branchProducts = await prisma.branchProduct.findMany({
+    where: { branchId },
+    include: { product: true }
+  })
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-heading font-bold">Publish Today&apos;s Menu</h2>
+      <div>
+        <h2 className="text-3xl font-bold tracking-tight text-slate-900">Daily Menu</h2>
+        <p className="text-slate-500 mt-2">Manage what is available at your branch today.</p>
       </div>
-      
-      <div className="bg-white p-6 rounded-lg shadow border">
-        <MenuEditor allItems={items} existingMenu={dailyMenu?.items || []} />
-      </div>
+
+      {branchProducts.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <Calendar className="h-12 w-12 text-slate-300 mb-4" />
+            <h3 className="text-lg font-medium text-slate-900">No products available</h3>
+            <p className="text-sm text-slate-500 max-w-sm text-center mt-1">
+              Your branch does not have any products linked from the Global Catalog yet. 
+              The Super Admin must link products to your branch before you can manage the daily menu.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="p-6">
+            <p>Menu management coming soon...</p>
+          </CardContent>
+        </Card>
+      )}
     </div>
-  );
+  )
 }
